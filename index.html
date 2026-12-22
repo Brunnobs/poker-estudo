@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101a17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Poker Estudo">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>Poker de Estudo · Torneios NLHE</title>
+<link rel="stylesheet" href="ranges.css">
+<style>
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin:0; background:#101a17; color:#f1f5ef; font: 1rem system-ui,sans-serif }
+main { max-width: 70rem; margin:auto; padding:.6rem clamp(.75rem,3vw,2rem) 1.5rem }
+header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1rem }
+h1 { margin:0; font-size:clamp(1.4rem,3.5vw,2.1rem); letter-spacing:-.04em }
+p { line-height:1.5 }
+.subtitle { margin:.15rem 0; color:#c3ded1; font-size:.9rem }
+.toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem }
+#progress { margin:0; font-size:.9rem }
+#stages button { padding:.4rem .75rem }
+.chip-row { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; margin-top:.4rem }
+.chip-row .filter-label { font-size:.85rem; color:#c3ded1; margin-right:.2rem; min-width:4.5rem }
+.chip-row button { padding:.3rem .65rem; font-size:.85rem; font-weight:700; border-radius:999px; color:#c3cdc6 }
+.chip-row button[aria-pressed="true"] { background:#f6d77c; border-color:#f6d77c; color:#171b16 }
+.chip-row button:disabled { opacity:.35 }
+.chip-row .filter-summary { margin-left:.4rem; font-size:.85rem; color:#f6d77c; font-weight:700 }
+#score { color:#afe3c2; font-variant-numeric:tabular-nums }
+.table { margin:.4rem 0 }
+.felt {
+  position:relative; isolation:isolate; display:grid; align-items:center;
+  grid-template: auto repeat(3,minmax(2.4rem,1fr)) auto / minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);
+  gap:.25rem; height:clamp(17rem,46vh,24rem); padding:.3rem clamp(.25rem,3vw,2rem);
+}
+.felt::before {
+  content:""; position:absolute; z-index:-1; inset:9% 4%; border-radius:48% / 45%;
+  background:radial-gradient(ellipse at 50% 38%,#21604c,#123c31 72%);
+  border:clamp(.4rem,1.5vw,1rem) solid #2a3c36;
+  box-shadow:0 1.2rem 2.5rem #070e0bc2, inset 0 0 2rem #071910b0, 0 0 0 1px #50655c;
+}
+.seat { min-width:0; justify-self:center; text-align:center; position:relative;
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.3rem }
+.seat .seat-cards { margin:0; gap:.2rem }
+.seat-hero .card { width:2.5rem; font-size:1.1rem; border-radius:.3rem }
+/* 9 lugares em sentido horário, começando por você (embaixo, no centro). */
+.seat:nth-of-type(1) { grid-area:5 / 2 / 6 / 4 }
+.seat:nth-of-type(2) { grid-area:4 / 1 }
+.seat:nth-of-type(3) { grid-area:3 / 1 }
+.seat:nth-of-type(4) { grid-area:2 / 1 }
+.seat:nth-of-type(5) { grid-area:1 / 2 }
+.seat:nth-of-type(6) { grid-area:1 / 3 }
+.seat:nth-of-type(7) { grid-area:2 / 4 }
+.seat:nth-of-type(8) { grid-area:3 / 4 }
+.seat:nth-of-type(9) { grid-area:4 / 4 }
+.seat-panel {
+  display:grid; grid-template-columns:auto auto; align-items:center; gap:.2rem .6rem;
+  padding:.25rem clamp(.35rem,1vw,.7rem); border:1px solid #526b62; border-radius:.7rem; font-size:.9rem;
+  background:#182923; font-variant-numeric:tabular-nums; line-height:1.15;
+}
+.seat-hero .seat-panel { border-color:#f6d77c; background:#263c31 }
+.seat-folded .seat-panel { background:#252e2a; color:#c3cdc6 }
+.seat-position { font-weight:800 }
+.seat-stack { white-space:nowrap; font-weight:700 }
+.seat-status { grid-column:1 / -1; color:#bed5c7; font-size:.875rem }
+.dealer {
+  display:inline-grid; place-items:center; border-radius:50%; background:#faf1d7; color:#17241d;
+  width:1.2rem; height:1.2rem; font-size:.75rem; font-weight:800; vertical-align:middle;
+}
+.seat-cards { justify-content:center; margin:0 0 .35rem }
+.card-back {
+  width:1rem; height:1.35rem; border:1px solid #c4daea; border-radius:.18rem;
+  background:repeating-linear-gradient(135deg,#244e69 0 3px,#326784 3px 6px);
+}
+.seat-wager { flex-basis:100%; display:flex; align-items:center; justify-content:center; gap:.3rem; font-size:.8rem; white-space:nowrap }
+.chip { display:inline-block; width:.85rem; height:.85rem; border:2px dashed #ffe4a2; border-radius:50%; background:#a36728 }
+.table-center { grid-area:2 / 2 / 5 / 4;text-align:center; min-width:0; align-self:center }
+.table-center .cards { justify-content:center; margin:.3rem 0 }
+.table-center .card { width:clamp(1.65rem,5vw,2.8rem); font-size:clamp(.9rem,2.5vw,1.2rem) }
+.table-center p { margin:.15rem 0 }
+#street { color:#c3ded1; font-size:.875rem }
+#pot { font-size:clamp(1rem,3vw,1.5rem); font-weight:800 }
+#odds { color:#f6d77c; font-size:.875rem }
+#context p { margin:.3rem 0; overflow-wrap:anywhere }
+@media (max-width: 480px) {
+  .felt { height:22rem; gap:.2rem; grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .seat-panel { grid-template-columns:1fr; gap:.15rem }
+  .seat-wager, .seat-status, .seat-stack { font-size:.875rem }
+}
+.cards { display:flex; gap:clamp(.25rem,2vw,.65rem); margin-bottom:1.25rem }
+.cards:last-child { margin-bottom:0 }
+.card { display:grid; place-content:center; text-align:center; width:clamp(2.35rem,13vw,4.5rem); aspect-ratio:5/7; background:#fffaf1; color:#15211d; border-radius:.45rem; font-size:clamp(1rem,5vw,1.55rem); font-weight:750; line-height:1.05 }
+.red { color:#ad2436 }
+#choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:.5rem }
+button { background:#1e3029; color:inherit; border:1px solid #577368; border-radius:.5rem; padding:.7rem; font:inherit; cursor:pointer }
+button:hover:not(:disabled) { background:#314a40 }
+button:focus-visible, summary:focus-visible { outline:2px solid #f6d77c; outline-offset:3px }
+button:disabled { cursor:default }
+#prompt { margin:.3rem 0 .4rem; font-size:.95rem }
+#choices button { min-height:2.9rem; padding:.5rem; border:0; color:#fff; font-weight:800; text-transform:uppercase; letter-spacing:.02em }
+#choices .action-fold { background:#3d6ea8 }
+#choices .action-passive { background:#3f9d63 }
+#choices .action-aggressive { background:#d9434a }
+#choices .action-allin { background:#86182b }
+#choices button:hover:not(:disabled) { filter:brightness(1.15) }
+#choices button:disabled { opacity:.45 }
+#choices button.correct { opacity:1; box-shadow:0 0 0 3px #7be09c }
+#choices button.incorrect { opacity:1; box-shadow:0 0 0 3px #ff9ea5; text-decoration:line-through }
+#choices small { font-weight:600 }
+.top-links { display:flex; gap:1rem; align-items:center }
+.top-links a { color:#f6d77c; font-weight:700 }
+.result-row { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; margin-top:.6rem }
+.verdict { flex:1 1 20rem; display:flex; align-items:center; gap:.8rem; padding:.45rem .8rem; border-radius:.8rem; background:#16241f; border:1px solid #2d433a }
+.verdict-ring { display:grid; place-items:center; flex:none; width:3rem; height:3rem; border-radius:50%; border:4px solid; font-weight:800; font-size:.85rem }
+.verdict-best .verdict-ring { border-color:#7be09c; color:#7be09c }
+.verdict-mixed .verdict-ring { border-color:#f6d77c; color:#f6d77c }
+.verdict-wrong .verdict-ring { border-color:#ff9ea5; color:#ff9ea5 }
+.verdict h2 { margin:0; font-size:1.05rem }
+.verdict p { margin:0; font-size:.9rem; line-height:1.35 }
+#range-view { max-width:26rem; margin-top:.6rem }
+#feedback { margin:.4rem 0 0; font-size:.9rem }
+#feedback:empty { display:none }
+#after { display:flex; gap:.5rem }
+#after button { padding:.55rem .9rem }
+#session li.ok { color:#afe3c2 }
+#session li.mixed { color:#f6d77c }
+#session li.bad { color:#ffb3b8 }
+#stages { display:flex; flex-wrap:wrap; gap:.5rem }
+#stages [aria-pressed="true"] { border-color:#f6d77c }
+#stages :disabled { opacity:.55 }
+.table [hidden] { display:none }
+#history { padding-left:1.25rem }
+#result { margin-top:1rem }
+#next { background:#f6d77c; color:#171b16; font-weight:700 }
+#next:hover:not(:disabled) { background:#ffe6a0 }
+#next:disabled { opacity:.5 }
+details { margin-top:.6rem; padding-top:.6rem; border-top:1px solid #33493f }
+#range-panel { border-top:0; padding-top:0 }
+#range-panel summary { display:inline-block; padding:.45rem .8rem; border:1px solid #577368; border-radius:.5rem; background:#1e3029; font-weight:700 }
+#range-panel[open] summary { border-color:#f6d77c }
+summary { cursor:pointer }
+li { margin:.4rem 0 }
+</style>
+<main>
+  <header><h1>Poker de Estudo</h1><div class="top-links"><a href="ranges.html">Configurar ranges</a><span id="score">0 de 0 acertos</span></div></header>
+  <p class="subtitle">Sit &amp; Go No-Limit Hold’em · 9 jogadores por mesa · ICM · Valores em BB</p>
+  <div class="toolbar">
+    <div id="stages" role="group" aria-label="Etapas do treino"></div>
+    <p id="progress" role="status"></p>
+  </div>
+  <div id="format-filter" class="chip-row" role="group" aria-label="Formato do Sit &amp; Go"></div>
+  <div id="phase-filter" class="chip-row" role="group" aria-label="Fases treinadas no RFI"></div>
+  <div id="position-filter" class="chip-row" role="group" aria-label="Posições treinadas no RFI"></div>
+  <section class="table" aria-label="Mesa de nove jogadores">
+    <div class="felt" id="felt">
+      <div class="table-center">
+        <p id="street"></p>
+        <p id="pot"></p>
+        <div id="board" class="cards" role="group" aria-label="Cartas comunitárias" hidden></div>
+        <p id="odds" hidden></p>
+      </div>
+    </div>
+  </section>
+  <p id="prompt"></p>
+  <div id="choices" role="group" aria-label="Ações disponíveis"></div>
+  <div class="result-row">
+    <section id="verdict" class="verdict" role="status" hidden>
+      <div class="verdict-ring"><span id="verdict-score"></span></div>
+      <div><h2 id="verdict-title"></h2><p id="verdict-detail"></p></div>
+    </section>
+    <div id="after" hidden>
+      <button id="repeat">Repetir mão</button>
+      <button id="next">Próxima mão</button>
+    </div>
+  </div>
+  <p id="feedback" role="status"></p>
+  <details id="range-panel" hidden>
+    <summary id="range-title">Ver range de mãos</summary>
+    <div id="range-view"></div>
+    <div id="range-legend" class="range-legend"></div>
+  </details>
+  <details><summary>Mãos da sessão</summary><p id="session-summary">Nenhuma mão ainda.</p><ol id="session"></ol></details>
+  <details><summary>Contexto da decisão</summary><div id="context"></div></details>
+  <details><summary>Histórico de ações</summary><ol id="history"></ol></details>
+  <details id="result" hidden><summary>Ver desfecho ilustrativo</summary>
+    <p>Distribuição aleatória para comparar as mãos no river. Não simula as ações ou o range do adversário depois da sua escolha.</p>
+    <h2>Cartas adversárias</h2><div id="opponent" class="cards"></div>
+    <h2>Mesa até o river</h2><div id="runout" class="cards"></div>
+    <p id="winner"></p>
+  </details>
+  <details><summary>Ranking das mãos</summary><ol id="ranking"></ol></details>
+</main>
+<script src="poker.js"></script>
+<script src="ranges.js"></script>
+<script src="tournament-config.js"></script>
+<script src="tournament.js"></script>
+<script src="app.js"></script>
+<script>
+// App instalável: registra o service worker (funciona offline depois da primeira visita).
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
+</script>
+</html>

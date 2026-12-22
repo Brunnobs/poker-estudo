@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101a17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Poker Estudo">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>Ranges pré-flop · Poker de Estudo</title>
+<link rel="stylesheet" href="ranges.css">
+<style>
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: #101a17; color: #f1f5ef; font: 1rem system-ui, sans-serif }
+main { max-width: 72rem; margin: auto; padding: clamp(.75rem, 3vw, 2rem) }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem }
+h1 { margin: 0; font-size: clamp(1.75rem, 5vw, 2.75rem); letter-spacing: -.04em }
+h2 { font-size: 1rem; margin: 1.25rem 0 .5rem; color: #c3ded1 }
+p { line-height: 1.5 }
+a { color: #f6d77c }
+button, select, textarea, input { font: inherit; color: inherit }
+button { background: #1e3029; border: 1px solid #577368; border-radius: .5rem; padding: .5rem .8rem; cursor: pointer }
+button:hover:not(:disabled) { background: #314a40 }
+button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #f6d77c; outline-offset: 2px }
+button:disabled { opacity: .45; cursor: default }
+.tabs { display: flex; flex-wrap: wrap; gap: .4rem }
+.tabs [aria-pressed="true"] { border-color: #f6d77c; background: #314a40; font-weight: 700 }
+.tabs .configured::after { content: " •"; color: #7be09c }
+.layout { display: grid; grid-template-columns: minmax(0, 40rem) minmax(16rem, 1fr); gap: 1.5rem; margin-top: 1rem; align-items: start }
+@media (max-width: 760px) { .layout { grid-template-columns: 1fr } }
+.panel { background: #16241f; border: 1px solid #2d433a; border-radius: .8rem; padding: 1rem }
+.brushes { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem }
+.brushes button { display: flex; align-items: center; gap: .5rem; font-weight: 700 }
+.brushes button i { width: 1rem; height: 1rem; border-radius: 3px; flex: none }
+.brushes [aria-pressed="true"] { border: 2px solid #f6d77c }
+.freqs { display: flex; gap: .4rem; margin-top: .5rem }
+.freqs [aria-pressed="true"] { border-color: #f6d77c; background: #314a40 }
+.stats { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.stats td { padding: .25rem 0 }
+.stats td:last-child { text-align: right }
+.stats tr.total td { border-top: 1px solid #2d433a; font-weight: 700; padding-top: .4rem }
+#note { color: #bed5c7; font-size: .9rem }
+#notation { font-size: .85rem; color: #d8e6dd; overflow-wrap: anywhere }
+#notation b { color: #fff }
+textarea { width: 100%; min-height: 4.5rem; background: #0d1512; border: 1px solid #3d5a4f; border-radius: .5rem; padding: .5rem }
+select { background: #0d1512; border: 1px solid #3d5a4f; border-radius: .5rem; padding: .45rem }
+.row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .5rem }
+#status { min-height: 1.5em; color: #afe3c2 }
+#status.error { color: #ff9ea5 }
+</style>
+<main>
+  <header>
+    <h1>Ranges pré-flop</h1>
+    <a href="index.html">← Voltar ao treino</a>
+  </header>
+  <p>Primeira ação da mão (RFI): ninguém entrou antes de você. Sit &amp; Go com mesa de 9 jogadores. Escolha o formato, a fase do torneio e a posição, depois pinte as mãos na tabela. Clique e arraste para pintar várias de uma vez. Tudo é salvo automaticamente neste navegador.</p>
+
+  <h2>Formato</h2>
+  <div id="formats" class="tabs" role="group" aria-label="Formato"></div>
+  <h2>Fase do torneio (stack efetivo)</h2>
+  <div id="bands" class="tabs" role="group" aria-label="Fase do torneio"></div>
+  <h2>Posição</h2>
+  <div id="positions" class="tabs" role="group" aria-label="Posição"></div>
+  <p id="note"></p>
+
+  <div class="layout">
+    <section aria-label="Tabela de mãos">
+      <div id="grid"></div>
+      <div class="range-legend" id="legend"></div>
+    </section>
+
+    <aside class="panel">
+      <h2 style="margin-top:0">Pincel</h2>
+      <div id="brushes" class="brushes" role="group" aria-label="Ação do pincel"></div>
+      <div id="freqs" class="freqs" role="group" aria-label="Frequência do pincel"></div>
+      <p style="font-size:.85rem;color:#bed5c7">Com frequência menor que 100%, o resto da mão vira fold. Fold funciona como borracha.</p>
+
+      <h2>Resumo</h2>
+      <table class="stats"><tbody id="stats"></tbody></table>
+      <p id="notation"></p>
+
+      <h2>Adicionar por notação</h2>
+      <label for="rangeText" style="font-size:.85rem;color:#bed5c7">Ex.: 22+, A2s+, KTo+, 98s, K9s-K6s</label>
+      <textarea id="rangeText" spellcheck="false"></textarea>
+      <div class="row">
+        <button id="applyText">Pintar com o pincel</button>
+      </div>
+
+      <h2>Ferramentas</h2>
+      <div class="row">
+        <button id="clear">Limpar posição</button>
+        <button id="restore">Restaurar padrão do PDF</button>
+      </div>
+      <div class="row">
+        <label for="copyTarget">Copiar para</label>
+        <select id="copyTarget"></select>
+        <button id="copy">Copiar</button>
+      </div>
+      <div class="row">
+        <button id="export">Exportar arquivo</button>
+        <button id="import">Importar arquivo</button>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+      </div>
+      <div class="row">
+        <button id="restoreAll">Restaurar este formato para o padrão do PDF</button>
+      </div>
+      <p id="status" role="status"></p>
+    </aside>
+  </div>
+</main>
+<script src="ranges.js"></script>
+<script src="ranges-editor.js"></script>
+<script>
+// App instalável: registra o service worker (funciona offline depois da primeira visita).
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
+</script>
+</html>
