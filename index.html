@@ -31,6 +31,7 @@ p { line-height:1.5 }
 .chip-row button:disabled { opacity:.35 }
 .chip-row .filter-summary { margin-left:.4rem; font-size:.85rem; color:#f6d77c; font-weight:700 }
 #score { color:#afe3c2; font-variant-numeric:tabular-nums }
+.filters-toggle, .mobile-only { display:none }
 .table { margin:.4rem 0 }
 .felt {
   position:relative; isolation:isolate; display:grid; align-items:center;
@@ -90,6 +91,19 @@ p { line-height:1.5 }
   .felt { height:22rem; gap:.2rem; grid-template-columns:repeat(4,minmax(0,1fr)) }
   .seat-panel { grid-template-columns:1fr; gap:.15rem }
   .seat-wager, .seat-status, .seat-stack { font-size:.875rem }
+  /* Celular: cabeçalho enxuto, filtros recolhidos e mesa limpa. */
+  header { flex-wrap:nowrap; gap:.5rem }
+  .subtitle, #score, #progress { display:none }
+  .top-links a { font-size:.8rem; font-weight:600 }
+  .mobile-only { display:block; margin:0; font-size:.85rem; color:#afe3c2; font-variant-numeric:tabular-nums }
+  .toolbar { gap:.35rem .75rem; margin-top:.3rem }
+  #stages button { padding:.3rem .6rem; font-size:.85rem }
+  .filters-toggle { display:block; width:100%; margin-top:.4rem; padding:.4rem .6rem; text-align:left; font-size:.85rem;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#c3ded1 }
+  .filters.open .filters-toggle { border-color:#f6d77c }
+  .filters:not(.open) .chip-row { display:none }
+  .seat-folded { opacity:.5 }
+  .seat-folded .seat-stack, .seat-folded .seat-status { display:none }
 }
 .cards { display:flex; gap:clamp(.25rem,2vw,.65rem); margin-bottom:1.25rem }
 .cards:last-child { margin-bottom:0 }
@@ -151,10 +165,14 @@ li { margin:.4rem 0 }
   <div class="toolbar">
     <div id="stages" role="group" aria-label="Etapas do treino"></div>
     <p id="progress" role="status"></p>
+    <p id="progress-short" class="mobile-only"></p>
   </div>
-  <div id="format-filter" class="chip-row" role="group" aria-label="Formato do Sit &amp; Go"></div>
-  <div id="phase-filter" class="chip-row" role="group" aria-label="Fases treinadas no RFI"></div>
-  <div id="position-filter" class="chip-row" role="group" aria-label="Posições treinadas no RFI"></div>
+  <div id="filters" class="filters">
+    <button id="filters-toggle" class="filters-toggle" type="button" aria-expanded="false" aria-controls="filters"></button>
+    <div id="format-filter" class="chip-row" role="group" aria-label="Formato do Sit &amp; Go"></div>
+    <div id="phase-filter" class="chip-row" role="group" aria-label="Fases treinadas no RFI"></div>
+    <div id="position-filter" class="chip-row" role="group" aria-label="Posições treinadas no RFI"></div>
+  </div>
   <section class="table" aria-label="Mesa de nove jogadores">
     <div class="felt" id="felt">
       <div class="table-center">

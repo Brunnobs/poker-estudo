@@ -79,6 +79,24 @@ function renderProgress() {
     : earned[stage] >= threshold ? ' · Próxima etapa liberada' : ` · Próxima etapa aos ${threshold} pontos`;
   $('#progress').textContent = `${earned[stage]} pontos em ${stages[stage]}${status}`;
   $('#score').textContent = `${hits} de ${attempts} decisões avaliadas corretas`;
+  $('#progress-short').textContent = `${stages[stage]}: ${earned[stage]} pts · ${hits}/${attempts} corretas`;
+}
+
+// No celular os filtros ficam recolhidos atrás de um botão com o resumo.
+$('#filters-toggle').addEventListener('click', () => {
+  const open = $('#filters').classList.toggle('open');
+  $('#filters-toggle').setAttribute('aria-expanded', String(open));
+  renderFiltersToggle();
+});
+
+function renderFiltersToggle() {
+  const open = $('#filters').classList.contains('open');
+  const format = formats.find(item => item.id === currentFormat())?.label ?? '';
+  const bandIds = stackBands.map(band => band.id);
+  const phases = bandIds.every(id => phaseFilter.includes(id)) ? 'Todas as fases'
+    : phaseFilter.map(id => stackBands.find(band => band.id === id)?.label).filter(Boolean).join(', ');
+  const positions = rfiPositions.every(id => rfiFilter.includes(id)) ? 'Todas as posições' : rfiFilter.join(', ');
+  $('#filters-toggle').textContent = `${open ? '▾' : '⚙'} Filtros · ${[format, phases, positions].filter(Boolean).join(' · ')}`;
 }
 
 // Uma linha de chips: com todos ligados, um clique isola o item; depois cada clique adiciona ou tira.
@@ -119,8 +137,9 @@ function saveSetting(key, value) {
 
 // Formato, fases e posições sorteados na etapa RFI. Só ficam ativos os que têm range configurado.
 function renderPositionFilter() {
-  for (const selector of ['#format-filter','#phase-filter','#position-filter']) $(selector).hidden = stage !== 0;
+  $('#filters').hidden = stage !== 0;
   if (stage !== 0) return;
+  renderFiltersToggle();
   const format = currentFormat();
   const formatLabel = element('span','Formato:');
   formatLabel.className = 'filter-label';
