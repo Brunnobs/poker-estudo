@@ -155,7 +155,7 @@ function renderPositionFilter() {
   }));
 
   const config = loadRangeConfig();
-  const configured = (bandIds, position) => bandIds.some(id => isConfigured(config.bands[id]?.[position]));
+  const configured = (bandIds, position) => stackBands.some(band => bandIds.includes(band.id) && isTrainable(config, band, position));
   const bandIds = stackBands.map(band => band.id);
   renderChipFilter($('#phase-filter'), {
     title:'Fases:', items:bandIds,
@@ -230,13 +230,23 @@ function renderSeat(spot, position) {
   return seat;
 }
 
+// Lugares na mesa para 6 e 4 jogadores (linha / coluna do grid). Com 9, vale o CSS.
+const seatAreas = {
+  6: ['5 / 2 / 6 / 4', '4 / 1', '2 / 1', '1 / 2 / 2 / 4', '2 / 4', '4 / 4'],
+  4: ['5 / 2 / 6 / 4', '3 / 1', '1 / 2 / 2 / 4', '3 / 4'],
+};
+
 function renderSpot(spot) {
   $('#prompt').textContent = stage === 3
     ? 'Qual linha você escolhe como agressor pré-flop?'
     : stage === 0 ? 'Todos desistiram até você. Qual é a sua primeira ação?' : 'Qual ação você escolhe no pré-flop?';
-  const heroIndex = positions.indexOf(spot.hero);
-  const clockwise = [...positions.slice(heroIndex),...positions.slice(0,heroIndex)];
-  $('#felt').replaceChildren(...clockwise.map(position => renderSeat(spot,position)), $('.table-center'));
+  const heroIndex = spot.seats.indexOf(spot.hero);
+  const clockwise = [...spot.seats.slice(heroIndex),...spot.seats.slice(0,heroIndex)];
+  $('#felt').replaceChildren(...clockwise.map((position,index) => {
+    const seat = renderSeat(spot,position);
+    seat.style.gridArea = seatAreas[clockwise.length]?.[index] ?? '';
+    return seat;
+  }), $('.table-center'));
   $('#street').textContent = spot.board.length ? 'Flop' : 'Pré-flop';
   $('#pot').textContent = `Pote ${chipsInBB(spot.pot)}`;
   $('#board').hidden = !spot.board.length;
@@ -248,7 +258,7 @@ function renderSpot(spot) {
   const contestable = ante + Object.values(spot.paid).reduce((total,paid) => total + Math.min(paid,cap),0);
   $('#odds').textContent = call > 0 ? `Pot odds ${formatBB(100*call/(contestable+call))}%` : '';
   const context = [
-    `Blinds ${chipsInBB(bb / 2)} / ${chipsInBB(bb)} · Ante do BB ${chipsInBB(ante)} · ${formats.find(item => item.id === currentFormat()).label} · mesa de 9`,
+    `Blinds ${chipsInBB(bb / 2)} / ${chipsInBB(bb)} · Ante do BB ${chipsInBB(ante)} · ${formats.find(item => item.id === currentFormat()).label} · mesa de ${spot.seats.length}`,
     `Você está no ${spot.hero} · ${priorLabels[spot.prior]}`,
     `Stack efetivo ${formatBB(spot.effective)} BB${spot.effectiveByPosition.length > 1 ? ' (maior entre os confrontos possíveis)' : ''}`,
     spot.effectiveByPosition.map(entry => `vs ${entry.position} ${formatBB(entry.bb)} BB`).join(' · '),
@@ -258,7 +268,6 @@ function renderSpot(spot) {
   }
   if (stage === 3) {
     context.push(`Você está ${spot.inPosition ? 'em posição' : 'fora de posição'} contra ${spot.villain}`,
-      `Flop ${spot.texture}`,
       `Range assumido do ${spot.villain} · ${tournamentConfig.flopOpponentRanges[spot.villain] ?? 'não informado'}`);
   }
   $('#context').replaceChildren(...context.map(line => element('p',line)));
@@ -290,9 +299,15 @@ function gradeRfi(spot, choice, options) {
   const hand = combination(spot.hole);
   const freq = cellFrequencies(map[hand]);
   const byChoice = Object.fromEntries(options.map(option => [option.id, freq[rangeActionFor[option.id]] ?? 0]));
+  // Só a ação mais frequente do gráfico conta como acerto.
   const best = Math.max(...Object.values(byChoice));
   const chosen = byChoice[choice.id] ?? 0;
-  return { map, hand, byChoice, chosen, score: best > 0 ? Math.round(100 * chosen / best) : 0 };
+  const actionRight = best > 0 && chosen === best;
+  // No Early Game o raise também precisa ter o tamanho certo para o stack.
+  const asksSize = options.some(option => option.sizes);
+  const rightSize = asksSize && best > 0 && byChoice.raise === best ? openSizeBB(spot.effective, spot.hero) : null;
+  const wrongSize = actionRight && choice.sizeBB !== undefined && choice.sizeBB !== rightSize;
+  return { map, hand, byChoice, chosen, best, rightSize, wrongSize, score: actionRight && !wrongSize ? 100 : 0 };
 }
 
 function showVerdict(score, title, detail) {
@@ -326,22 +341,25 @@ function submit(spot, choice, options, buttons) {
   if (stage === 0) {
     const grade = gradeRfi(spot, choice, options);
     attempts++;
-    if (grade.chosen > 0) {
+    if (grade.score === 100) {
       hits++;
       earned[stage]++;
     }
     buttons.forEach((button,index) => {
       const value = grade.byChoice[options[index].id];
       if (value > 0) button.append(element('small', ` ${value}%`));
-      if (value > 0) button.classList.add('correct');
-      else if (options[index] === choice) button.classList.add('incorrect');
+      if (value > 0 && value === grade.best) button.classList.add('correct');
+      else if (options[index].id === choice.id) button.classList.add('incorrect');
     });
     const band = stackBands.find(item => item.id === spot.band);
     const actions = options.filter(option => grade.byChoice[option.id] > 0)
       .map(option => `${option.label}${grade.byChoice[option.id] < 100 ? ` (${grade.byChoice[option.id]}%)` : ''}`).join(' ou ');
     showVerdict(grade.score,
-      grade.score >= 100 ? 'Melhor escolha' : grade.score > 0 ? 'Correta (frequência mista)' : 'Fora do range',
-      `${grade.hand} no ${spot.hero} no ${bandLabel(band)}: ${actions || 'Fold'}.`);
+      grade.score >= 100 ? 'Melhor escolha' : grade.wrongSize ? 'Ação certa, tamanho errado' : grade.chosen > 0 ? 'Não é a ação mais frequente' : 'Fora do range',
+      `${grade.hand} no ${spot.hero} no ${bandLabel(band)}: ${actions || 'Fold'}.${grade.rightSize === null ? ''
+        : ` Com ${formatBB(spot.effective)} BB, o raise é de ${formatBB(grade.rightSize)} BB (p. ${openSizePage(spot.hero)})${grade.wrongSize ? `; você escolheu ${formatBB(choice.sizeBB)} BB` : ''}.`}`);
+    $('#feedback').textContent = isConfigured(defaultRangeFor(spot.band, spot.hero)) && sameRange(grade.map, defaultRangeFor(spot.band, spot.hero))
+      ? sourceNote(currentFormat(), spot.band, spot.hero) : 'Range editado por você, diferente do PDF.';
     $('#range-title').textContent = `Ver range de mãos · ${spot.hero} · ${bandLabel(band)}`;
     renderRangeGrid($('#range-view'), () => grade.map, { highlight: grade.hand });
     $('#range-panel').hidden = false;
@@ -371,7 +389,7 @@ function submit(spot, choice, options, buttons) {
         : '';
       showVerdict(accepted ? 100 : 0, accepted ? 'Decisão aceita' : 'Fora do gabarito',
         `${spot.hero} com ${combination(spot.hole)} e ${formatBB(spot.effective)} BB efetivos. Gabarito: ${answers}.`);
-      $('#feedback').textContent = `${rule.why}${frequency}`;
+      $('#feedback').textContent = `${rule.why}${frequency} (Reg Life, Plano de jogo SNG, p. ${rule.page})`;
       addSession(spot, choice, accepted ? 100 : 0);
     }
   }
@@ -406,9 +424,32 @@ function playDrill(drill, focus) {
   const buttons = options.map(choice => {
     const button = element('button',choice.label);
     button.className = choiceTone(choice.id);
-    button.addEventListener('click',() => submit(spot,choice,options,buttons));
+    button.addEventListener('click',() => choice.sizes ? askSize(choice,button) : submit(spot,choice,options,buttons));
     return button;
   });
+  // Segundo passo do Raise: escolher o tamanho, ou voltar para as ações.
+  function askSize(choice, raiseButton) {
+    const prompt = $('#prompt').textContent;
+    const showActions = () => {
+      $('#prompt').textContent = prompt;
+      $('#choices').replaceChildren(...buttons);
+    };
+    const sizeButtons = choice.sizes.map(sizeBB => {
+      const button = element('button',`${formatBB(sizeBB)} BB`);
+      button.className = 'action-aggressive';
+      button.addEventListener('click',() => {
+        showActions();
+        submit(spot,{ id:choice.id,label:`Raise de ${formatBB(sizeBB)} BB`,sizeBB },options,buttons);
+      });
+      return button;
+    });
+    const back = element('button','← Voltar');
+    back.className = 'action-passive';
+    back.addEventListener('click',() => { showActions(); raiseButton.focus({ preventScroll: true }); });
+    $('#prompt').textContent = 'Qual é o tamanho do seu raise?';
+    $('#choices').replaceChildren(...sizeButtons,back);
+    sizeButtons[0].focus({ preventScroll: true });
+  }
   $('#choices').replaceChildren(...buttons);
   if (focus) buttons[0].focus({ preventScroll: true });
 }

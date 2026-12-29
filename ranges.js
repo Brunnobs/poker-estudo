@@ -28,22 +28,37 @@ function setCurrentFormat(id) {
 }
 const rangeStorageKeyFor = format => `poker-de-estudo-ranges-${format}-v1`;
 
-// Fases do torneio pelo stack efetivo. min inclusivo, max exclusivo. sample = stacks sorteados no treino.
-// Com 10 BB ou menos a estratégia vira all-in ou fold (Plano de jogo SNG, Reg Life).
+// Fases do torneio pelo número de jogadores restantes no SNG de 9 (Introdução Middle Game, p. 2: Middle = 7 a 5).
+// seats = mesa usada no treino: os exemplos de 9, 6 e 4 jogadores da Introdução Late Game (p. 2 e 3).
+// sample = stacks sorteados, em BB: Middle 10–30 (Introdução Middle Game, p. 2) e Late 5–8 (Introdução Late Game, p. 3).
+// O push/fold é um treino à parte: os gráficos são de 10 BB (Plano de jogo SNG, p. 11) e o PDF não os liga a uma fase.
 const stackBands = [
-  { id: 'early', label: 'Early Game', range: '40 BB+', min: 40, max: Infinity, sample: [40, 100] },
-  { id: 'middle', label: 'Middle Game', range: '20–40 BB', min: 20, max: 40, sample: [20, 39] },
-  { id: 'late', label: 'Late Game', range: '11–19 BB', min: 11, max: 20, sample: [11, 19] },
-  { id: 'pushfold', label: 'Push/fold', range: '≤ 10 BB', min: 0, max: 11, sample: [5, 10] },
+  { id: 'early', label: 'Early Game', players: '9–8 jogadores', seats: tablePositions, sample: [40, 100],
+    // Uma faixa por tamanho de open (2 / 2,5 / 3 BB), sorteadas por igual.
+    sampleGroups: [[40, 40], [41, 74], [75, 100]] },
+  { id: 'middle', label: 'Middle Game', players: '7–5 jogadores', seats: ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'], sample: [10, 30] },
+  { id: 'late', label: 'Late Game', players: '4 jogadores ou menos', seats: ['CO', 'BTN', 'SB', 'BB'], sample: [5, 8] },
+  { id: 'pushfold', label: 'Push/fold', stack: '10 BB', seats: tablePositions, sample: [10, 10] },
 ];
-const bandLabel = band => `${band.label} (${band.range})`;
+// O material não define as fases por jogadores no SNG de 18, então lá o número não aparece.
+function bandLabel(band, format = currentFormat()) {
+  const detail = band.stack ?? (format === 'sng9' ? band.players : null);
+  return detail ? `${band.label} (${detail})` : band.label;
+}
+// Só entra no treino a posição que existe na mesa daquela fase e tem range pintado.
+const isTrainable = (config, band, position) => band.seats.includes(position) && isConfigured(config.bands[band.id]?.[position]);
 
 // Tamanho do open pelo stack (Plano de jogo SNG): 75 BB+ → 3 BB, 40–75 BB → 2,5 BB, 40 BB ou menos → 2 BB.
-// O SB abre maior (Blind War): 30 BB+ → 3,5 BB, 20–30 BB → 3 BB, 10–20 BB → 2,25 BB.
+// O SB abre maior (Blind War, p. 8): 30 BB+ → 3,5 BB, 20–30 BB → 3 BB, 10–20 BB → 2,25 BB. No gráfico short stack (p. 10) o raise é de 2,5 BB.
 function openSizeBB(stackBB, position) {
+  if (position === 'SB' && stackBB <= 10) return 2.5;
   if (position === 'SB') return stackBB >= 30 ? 3.5 : stackBB >= 20 ? 3 : 2.25;
   return stackBB >= 75 ? 3 : stackBB > 40 ? 2.5 : 2;
 }
+
+// Opções oferecidas no treino depois do Raise no Early Game: os tamanhos do PDF para a posição (p. 5; SB, p. 8).
+const openSizeOptions = position => position === 'SB' ? [2.25, 3, 3.5] : [2, 2.5, 3];
+const openSizePage = position => position === 'SB' ? 8 : 5;
 
 const rangeActions = [
   { id: 'raise', label: 'Raise', color: '#d9434a' },
@@ -71,33 +86,60 @@ const earlyCharts = {
     mixed: { J2s: 92, T3s: 58, T2s: 49, '94s': 14, '93s': 2, '84s': 27, '74s': 94, '73s': 6, '64s': 99, '63s': 3, '43s': 81,
       K5o: 94, K4o: 2, Q6o: 57, T7o: 57, '97o': 56, '87o': 99, '76o': 75 } },
 };
-// "Range de all-in short stack: 10bbs": o PDF traz UTG, MP, CO e BTN. Ligação aprovada pelo usuário:
-// UTG → UTG e UTG1; MP → MP1, LJ e HJ. O SB fica sem tabela.
+// "Range de all-in short stack: 10bbs": o PDF traz UTG, MP, CO e BTN. MP = MP1 e MP2 (LJ na nossa mesa).
+// UTG1 e HJ não têm gráfico no PDF e ficam vazios. O SB usa o gráfico "SB x BB - Blind War short stack".
 const pushUTG = { action: 'allin', full: '66+, A3s+, K9s+, QTs+, JTs, AJo+, KQo', mixed: { A2s: 99 } };
 const pushMP = { action: 'allin', full: '33+, A2s+, K9s+, Q9s+, J9s+, T9s, A9o+, KTo+, QJo', mixed: { K8s: 35, QTo: 29, '33': 99, '22': 43 } };
+// Frequências medidas pelas cores do gráfico da p. 10 (o PDF só imprime o total jogado de cada mão).
+const pushSB = {
+  action: 'allin',
+  full: '77-22, AQs-A2s, K8s-K2s, QJs, Q9s-Q2s, JTs-J3s, T9s-T4s, 98s-95s, 87s-85s, 76s-74s, 65s, 64s, 54s, 53s, ' +
+    'AKo-A2o, KTo-K4o, QJo-Q8o, Q6o, JTo-J8o, T9o-T7o, 98o, 97o, 87o, 76o',
+  mixed: {
+    AA: { raise: 100 }, AKs: { raise: 100 }, KQs: { raise: 100 }, KTs: { raise: 100 }, QQ: { raise: 100 }, JJ: { raise: 100 },
+    TT: { raise: 100 }, '99': { raise: 100 }, K2o: { raise: 100 }, KK: { raise: 94, limp: 6 }, KJs: { raise: 96, limp: 4 },
+    AJs: { raise: 8, allin: 92 }, K9s: { raise: 55, allin: 39, limp: 6 }, QTs: { allin: 95, limp: 5 }, J2s: { allin: 95, limp: 5 },
+    T3s: { raise: 20, allin: 78, limp: 2 }, T2s: { raise: 99, allin: 1 }, '88': { raise: 52, allin: 48 },
+    KQo: { raise: 89, allin: 11 }, KJo: { raise: 90, allin: 10 }, K3o: { raise: 84, allin: 16 },
+    Q7o: { raise: 39, allin: 43, limp: 18 }, Q5o: { raise: 87, allin: 3, limp: 9 }, Q4o: { raise: 78 }, Q3o: { raise: 40 }, Q2o: { raise: 11 },
+    J7o: { raise: 11, allin: 89 }, J6o: { raise: 85 }, J5o: { raise: 77 }, J4o: { raise: 19 },
+    T6o: { raise: 53, allin: 4, limp: 6 }, T5o: { raise: 16 }, T4o: { raise: 2 }, '96o': { raise: 82 }, '95o': { raise: 10 },
+    '86o': { raise: 42, allin: 40, limp: 6 }, '85o': { raise: 29 },
+    '94s': { raise: 23, allin: 44, limp: 24 }, '93s': { raise: 83, allin: 7 }, '92s': { raise: 36, limp: 10 },
+    '84s': { raise: 11, allin: 67, limp: 18 }, '83s': { raise: 40 }, '82s': { raise: 19 },
+    '73s': { raise: 5, allin: 9 }, '63s': { allin: 25 }, '52s': { allin: 1 }, '43s': { allin: 82, limp: 14 },
+  },
+};
 const pushFoldCharts = {
-  UTG: pushUTG, UTG1: pushUTG, MP1: pushMP, LJ: pushMP, HJ: pushMP,
+  UTG: pushUTG, MP1: pushMP, LJ: pushMP,
   CO: { action: 'allin', full: '22+, A2s+, K7s+, Q8s+, J8s+, T8s+, 98s, A3o+, KTo+, QTo+, JTo',
     mixed: { K6s: 35, K5s: 35, K4s: 35, T8s: 99, '98s': 98, '87s': 5, A6o: 96, A3o: 99, A2o: 69 } },
   BTN: { action: 'allin', full: '22+, A2s+, K4s+, Q6s+, J7s+, T7s+, 97s+, 87s, A2o+, K9o+, Q9o+, J9o+, T9o',
     mixed: { K3s: 96, K2s: 21, Q5s: 99, J6s: 2, '97s': 99, '87s': 99, '86s': 3, '76s': 25, '65s': 1 } },
+  SB: pushSB,
 };
-const pushSource = { UTG: 'UTG', UTG1: 'UTG', MP1: 'MP', LJ: 'MP', HJ: 'MP', CO: 'CO', BTN: 'BTN' };
+const pushSource = { UTG: 'UTG', MP1: 'MP', LJ: 'MP', CO: 'CO', BTN: 'BTN', SB: 'SB x BB short stack' };
+// Página do Plano de jogo SNG onde está cada gráfico.
+const chartPages = {
+  early: { UTG: 2, UTG1: 2, MP1: 3, LJ: 3, HJ: 4, CO: 4, BTN: 5, SB: 8 },
+  pushfold: { UTG: 11, MP1: 12, LJ: 12, CO: 12, BTN: 13, SB: 10 },
+};
 const planCharts = { early: earlyCharts, pushfold: pushFoldCharts };
 const defaultCharts = { sng9: planCharts, sng18: planCharts };
 
 function sourceNote(format, bandId, position) {
   const hasChart = Boolean(defaultCharts[format]?.[bandId]?.[position]);
+  const page = chartPages[bandId]?.[position];
   if (hasChart && bandId === 'pushfold') {
-    const source = pushSource[position];
-    return `Padrão Reg Life (Plano de jogo SNG): range de all-in com 10 BB ${source === position ? 'do' : 'do PDF para o'} ${source}${source === position ? '.' : `, aplicado ao ${position}.`}`;
+    return position === 'SB'
+      ? `Reg Life, Plano de jogo SNG, p. ${page}: Blind War short stack (abaixo de 12 BB). Raise de 2,5 BB ou all-in.`
+      : `Reg Life, Plano de jogo SNG, p. ${page}: range de all-in com 10 BB, gráfico "${pushSource[position]}".`;
   }
   if (hasChart) {
-    const size = position === 'SB' ? 'raise de 3,5 BB com 30 BB+' : 'open de 3 BB com 75 BB+, 2,5 BB entre 40 e 75 BB';
-    return `Padrão Reg Life (Plano de jogo SNG): range teórico do Early Game${position === 'LJ' ? ' (MP2 no PDF)' : ''}. Treino com ${size}.`;
+    const size = position === 'SB' ? 'raise de 3,5 BB com 30 BB+' : 'open de 3 BB com 75 BB+, 2,5 BB entre 40 e 75 BB, 2 BB com 40 BB ou menos';
+    return `Reg Life, Plano de jogo SNG, p. ${page}: range teórico do Early Game${position === 'LJ' ? ' (MP2 no PDF)' : ''}. Treino com ${size}.`;
   }
-  if (bandId === 'middle' || bandId === 'late') return `O Plano de jogo não traz ranges para o ${bandLabel(stackBands.find(band => band.id === bandId))}. Configure o seu.`;
-  if (bandId === 'pushfold' && position === 'SB') return 'O PDF não traz range de all-in de 10 BB para o SB. Configure o seu.';
+  if (bandId === 'middle' || bandId === 'late') return `O material da Reg Life que temos ainda não traz ranges para o ${bandLabel(stackBands.find(band => band.id === bandId), format)}. Configure o seu.`;
   return 'O PDF não traz tabela para esta posição. Configure o seu.';
 }
 
@@ -218,12 +260,15 @@ function rangeStats(map = {}) {
 
 function chartToMap({ full, mixed = {}, action = 'raise' }) {
   const map = Object.fromEntries(parseRange(full).map(hand => [hand, { [action]: 100 }]));
-  for (const [hand, value] of Object.entries(mixed)) map[hand] = { [action]: value };
+  for (const [hand, value] of Object.entries(mixed)) map[hand] = typeof value === 'object' ? { ...value } : { [action]: value };
   return map;
 }
 
 // Versão 3: Early trocado pelo Plano de jogo SNG. Um Early salvo antes disso (Desafio 2K) é descartado.
-const rangeConfigVersion = 3;
+// Versão 4: push/fold só com os gráficos do PDF. Saem as cópias antigas em UTG1 e HJ, entra o SB.
+const rangeConfigVersion = 4;
+const retiredPushCharts = { UTG1: pushUTG, HJ: pushMP };
+const sameRange = (a, b) => allHands.every(hand => rangeActions.every(({ id }) => cellFrequencies(a[hand])[id] === cellFrequencies(b[hand])[id]));
 
 function defaultRangeConfig(format = currentFormat()) {
   const bands = Object.fromEntries(stackBands.map(band => [band.id, {}]));
@@ -255,6 +300,12 @@ function sanitizeRangeConfig(raw, format = currentFormat()) {
         for (const { id } of rangeActions) if (freq[id] > 0) cell[id] = freq[id];
         if (Object.keys(cell).length) clean[hand] = cell;
       }
+      if (band.id === 'pushfold' && !(raw.version >= 4)) {
+        const retired = retiredPushCharts[position];
+        // Só descarta a cópia antiga intacta; o que você editou continua valendo.
+        if (retired && sameRange(clean, chartToMap(retired))) continue;
+        if (position === 'SB' && !isConfigured(clean)) continue;
+      }
       config.bands[band.id][position] = clean;
     }
   }
@@ -278,10 +329,6 @@ function saveRangeConfig(config, format = config.format ?? currentFormat()) {
   } catch {
     return false;
   }
-}
-
-function bandFor(effectiveBB) {
-  return stackBands.find(band => effectiveBB >= band.min && effectiveBB < band.max);
 }
 
 function cellBackground(cell) {

@@ -8,6 +8,9 @@ let frequency = 100;
 let painting = false;
 let lastPainted = null;
 
+// Posições da mesa da fase, mais as que já tinham range pintado (continuam salvas e podem ser copiadas).
+const shownPositions = (id = bandId) => rfiPositions.filter(pos =>
+  stackBands.find(band => band.id === id).seats.includes(pos) || isConfigured(config.bands[id][pos]));
 const currentMap = () => config.bands[bandId][position] ?? {};
 
 function setStatus(text, error = false) {
@@ -35,21 +38,25 @@ function renderTabs() {
     config = loadRangeConfig(format);
     refresh();
   })));
-  $('#bands').replaceChildren(...stackBands.map(band => tabButton(bandLabel(band), band.id === bandId, () => {
+  $('#bands').replaceChildren(...stackBands.map(band => tabButton(bandLabel(band, format), band.id === bandId, () => {
     bandId = band.id;
+    if (!shownPositions().includes(position)) position = shownPositions()[0];
     refresh();
   }, rfiPositions.some(pos => isConfigured(config.bands[band.id][pos])))));
-  $('#positions').replaceChildren(...rfiPositions.map(pos => tabButton(pos, pos === position, () => {
+  $('#positions').replaceChildren(...shownPositions().map(pos => tabButton(pos, pos === position, () => {
     position = pos;
     refresh();
   }, isConfigured(config.bands[bandId][pos]))));
   const isLesson = JSON.stringify(currentMap()) === JSON.stringify(defaultRangeFor(bandId, position, format));
   const hasLesson = isConfigured(defaultRangeFor(bandId, position, format));
-  $('#note').textContent = hasLesson
+  const seated = stackBands.find(band => band.id === bandId).seats.includes(position);
+  $('#note').textContent = !seated
+    ? `${position} não existe na mesa desta fase, então não entra no treino. Seu range continua salvo: use "Copiar para" se quiser aproveitá-lo.`
+    : hasLesson
     ? (isLesson ? sourceNote(format, bandId, position) : 'Range editado por você. O padrão do PDF pode ser restaurado nas ferramentas.')
     : sourceNote(format, bandId, position) + (isConfigured(currentMap()) ? '' : ' Enquanto estiver vazio, o treino não sorteia este cenário.');
   $('#restore').disabled = !hasLesson;
-  $('#copyTarget').replaceChildren(...stackBands.flatMap(band => rfiPositions.map(pos => {
+  $('#copyTarget').replaceChildren(...stackBands.flatMap(band => rfiPositions.filter(pos => band.seats.includes(pos)).map(pos => {
     const option = document.createElement('option');
     option.value = `${band.id}|${pos}`;
     option.textContent = `${band.label} · ${pos}`;
@@ -204,7 +211,7 @@ $('#clear').addEventListener('click', () => {
   config.bands[bandId][position] = {};
   persist();
   refresh();
-  setStatus(`${position} (${bandLabel(stackBands.find(b => b.id === bandId))}) limpo.`);
+  setStatus(`${position} (${bandLabel(stackBands.find(b => b.id === bandId), format)}) limpo.`);
 });
 
 $('#restore').addEventListener('click', () => {

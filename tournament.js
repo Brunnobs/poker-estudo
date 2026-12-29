@@ -11,12 +11,10 @@ const drills = [
   null,
   [
     ['CO','HJ',32,26,'As Js',{limpers:['HJ']}],
-    ['BTN','UTG',40,34,'6s 6d',{limpers:['UTG','HJ']}],
-    ['BB','CO',26,30,'Qh 8d',{limpers:['CO']}],
+    ['BTN','MP1',40,45,'6s 6d',{limpers:['MP1']}],
   ],
   [
-    ['BTN','BB',8,12,'As 8s'], ['CO','BB',9,13,'Jc 3d'],
-    ['BB','SB',12,8,'Ah Qd',{prior:'shove'}], ['BB','BTN',12,9,'Kd 6s',{prior:'shove'}],
+    ['BTN','BB',10,12,'As 8s'], ['CO','BB',10,13,'Jc 3d'],
     ['BTN','CO',10,16,'Js Jd',{prior:'raise'}],
   ],
   [
@@ -48,15 +46,17 @@ function randomInt(min, max) {
 // Sorteia um cenário de RFI entre as faixas e posições que têm range configurado.
 function randomRfiDrill(config, allowed = rfiPositions, allowedBands = stackBands.map(band => band.id)) {
   const options = stackBands.filter(band => allowedBands.includes(band.id)).flatMap(band => rfiPositions
-    .filter(position => allowed.includes(position) && isConfigured(config.bands[band.id]?.[position]))
+    .filter(position => allowed.includes(position) && isTrainable(config, band, position))
     .map(position => ({ band, position })));
   if (!options.length) return null;
   const { band, position } = options[Math.floor(Math.random() * options.length)];
-  const heroStack = randomInt(...band.sample);
+  const groups = band.sampleGroups ?? [band.sample];
+  const heroStack = randomInt(...groups[Math.floor(Math.random() * groups.length)]);
   // O BB tem mais fichas que você, então o stack efetivo é o seu.
-  const villainStack = heroStack + randomInt(5, 40);
+  const shortTable = band.seats.length < positions.length;
+  const villainStack = heroStack + (shortTable ? randomInt(5, 10) : randomInt(5, 40));
   const cards = shuffleDeck().slice(0, 2).map(({ rank, suit }) => rankSymbols[rank - 2] + suitLetters[suit]).join(' ');
-  return [position, 'BB', heroStack, villainStack, cards, { band: band.id }];
+  return [position, 'BB', heroStack, villainStack, cards, { band: band.id, seats: band.seats, otherStack: shortTable ? villainStack : undefined }];
 }
 
 function combination(cards) {
@@ -66,18 +66,18 @@ function combination(cards) {
 }
 
 function buildSpot(stage, [hero,villain,heroStack,villainStack,cards,details = {}]) {
-  const { limpers = [], flop, profile, advantage, band } = details;
+  const { limpers = [], flop, profile, advantage, band, seats = positions, otherStack = 45 } = details;
   const prior = flop ? 'raise-call' : details.prior ?? (limpers.length ? 'limp' : 'fold');
-  const starting = Object.fromEntries(positions.map(position => [
-    position, (position === hero ? heroStack : position === villain ? villainStack : 45) * bb,
+  const starting = Object.fromEntries(seats.map(position => [
+    position, (position === hero ? heroStack : position === villain ? villainStack : otherStack) * bb,
   ]));
-  const paid = Object.fromEntries(positions.map(position => [position, position === 'SB' ? bb/2 : position === 'BB' ? bb : 0]));
+  const paid = Object.fromEntries(seats.map(position => [position, position === 'SB' ? bb/2 : position === 'BB' ? bb : 0]));
   const available = position => starting[position] - (position === 'BB' ? ante : 0);
   const history = [`SB posta ${chipsInBB(bb / 2)}, BB posta ${chipsInBB(bb)} e paga ante de ${chipsInBB(ante)}.`];
   const raiseTo = Math.round(tournamentConfig.exampleRaiseBB * bb);
   const live = [];
   const folded = [];
-  for (const position of positions) {
+  for (const position of seats) {
     if (!flop && position === hero) break;
     if (flop && position === hero) {
       paid[position] = raiseTo;
@@ -100,8 +100,8 @@ function buildSpot(stage, [hero,villain,heroStack,villainStack,cards,details = {
       history.push(`${position} desiste.`);
     }
   }
-  if (!flop) live.push(...positions.slice(positions.indexOf(hero)+1));
-  const remaining = Object.fromEntries(positions.map(position => [position, available(position)-paid[position]]));
+  if (!flop) live.push(...seats.slice(seats.indexOf(hero)+1));
+  const remaining = Object.fromEntries(seats.map(position => [position, available(position)-paid[position]]));
   const pot = ante + Object.values(paid).reduce((total,chips) => total+chips,0);
   const effectiveByPosition = live.map(position => {
     const chips = flop ? Math.min(remaining[hero],remaining[position]) : Math.min(available(hero),available(position));
@@ -116,7 +116,7 @@ function buildSpot(stage, [hero,villain,heroStack,villainStack,cards,details = {
     history.push(`Flop distribuído. ${hero} é o agressor pré-flop.`);
     if (inPosition) history.push(`${villain} dá check.`);
   }
-  return { stage,hero,villain,prior,limpers,profile,advantage,inPosition,texture,board,band,
+  return { stage,seats,hero,villain,prior,limpers,profile,advantage,inPosition,texture,board,band,
     hole:highFirst(parseCards(cards)),history,starting,remaining,paid,folded,pot,effective,effectiveByPosition };
 }
 
@@ -145,7 +145,10 @@ function legalChoices(spot) {
   const target = stage === 1 ? (isolationBase + sizes.perLimper*limpers.length)*bb
     : prior === 'raise' || prior === 'shove' ? minimum
     : openSizeBB(effective, hero)*bb;
-  if (Math.round(target) >= minimum && Math.round(target) < total) {
+  if (stage === 0 && spot.band === 'early') {
+    // O tamanho não aparece no botão: ele é perguntado depois do Raise.
+    options.push({ id:'raise',label:'Raise',sizes:openSizeOptions(hero) });
+  } else if (Math.round(target) >= minimum && Math.round(target) < total) {
     options.push({ id:'raise',label:`Aumentar para ${chipsInBB(Math.round(target))}` });
   }
   options.push({ id:'shove',label:`All-in para ${chipsInBB(total)}` });
