@@ -8,13 +8,10 @@ const ante = 200;
 function chipsInBB(chips) {
   return `${(chips / bb).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} BB`;
 }
-// A etapa RFI (índice 0) é sorteada a partir dos ranges configurados: veja randomRfiDrill.
+// A etapa RFI (índice 0) é sorteada a partir dos ranges configurados: veja randomRfiDrill. O Isolamento (1), em randomIsoDrill.
 const drills = [
   null,
-  [
-    ['CO','HJ',32,26,'As Js',{limpers:['HJ']}],
-    ['BTN','MP1',40,45,'6s 6d',{limpers:['MP1']}],
-  ],
+  null,
   [
     ['BTN','BB',10,12,'As 8s'], ['CO','BB',10,13,'Jc 3d'],
     ['BTN','CO',10,16,'Js Jd',{prior:'raise'}],
@@ -60,6 +57,28 @@ function randomRfiDrill(config, allowed = rfiPositions, allowedBands = stackBand
   const villainStack = heroStack + (shortTable ? randomInt(5, 10) : randomInt(5, 40));
   const cards = shuffleDeck().slice(0, 2).map(({ rank, suit }) => rankSymbols[rank - 2] + suitLetters[suit]).join(' ');
   return [position, 'BB', heroStack, villainStack, cards, { band: band.id, seats: band.seats, otherStack: shortTable ? villainStack : undefined }];
+}
+
+// Isolamento: 1 limper e 40 BB ou mais, onde o PDF tem gráfico de open. Você fica entre o limper e o BTN:
+// o SB pode dar limp atrás (p. 7) e o PDF não dá exemplo do BB.
+const isoStage = 1;
+const isoSeats = tablePositions.slice(0, tablePositions.indexOf('BTN') + 1);
+function randomIsoDrill() {
+  const limperIndex = randomInt(0, isoSeats.length - 2);
+  const limper = isoSeats[limperIndex];
+  const hero = isoSeats[randomInt(limperIndex + 1, isoSeats.length - 1)];
+  const stack = randomInt(40, 100);
+  const cards = shuffleDeck().slice(0, 2).map(({ rank, suit }) => rankSymbols[rank - 2] + suitLetters[suit]).join(' ');
+  return [hero, limper, stack, stack, cards, { limpers: [limper], otherStack: stack }];
+}
+
+// Regra da p. 7: raise com o range que abriríamos da posição do limper; o resto é fold. Vale o gráfico do PDF, não o range editado.
+function gradeIso(spot, choice) {
+  const map = defaultRangeFor('early', spot.limpers[0]);
+  const hand = combination(spot.hole);
+  const freq = cellFrequencies(map[hand]);
+  const accepted = [freq.raise > freq.fold ? 'raise' : 'fold'];
+  return { map, hand, byChoice: { raise: freq.raise, fold: freq.fold }, accepted, score: accepted.includes(choice.id) ? 100 : 0 };
 }
 
 function combination(cards) {

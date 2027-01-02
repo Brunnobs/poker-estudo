@@ -1,5 +1,6 @@
-// Gabarito didático das etapas com cenários fixos (Isolamento, Push/fold e C-bet).
+// Gabarito didático das etapas com cenários fixos (Push/fold e C-bet).
 // Fonte: Reg Life · Plano de jogo SNG. A etapa RFI usa os ranges da tela "Ranges pré-flop" (ranges.js).
+// O Isolamento é sorteado (tournament.js) e corrigido pelos gráficos de open do PDF.
 // s = mesmo naipe, o = naipes diferentes. min/max em BB, inclusive.
 // Múltiplas ações são aceitas. Frequências podem ser informadas em mix.
 // Condições opcionais da C-bet (texture, profile, inPosition) só são checadas quando presentes.
@@ -19,8 +20,6 @@ const tournamentConfig = {
     flop: [25, 33, 50, 75],
   },
   ranges: [
-    { family:'Isolamento', position:'CO', prior:'limp', min:20, max:39, hands:['AJs'], actions:['raise'], page:'7 e 8', why:'Vilão deu limp do HJ e você está no CO: puna com raise usando o range que você abriria do HJ. AJs está nele. Tamanho com 20–40 BB: 2,5 BB + 1 BB por limp.' },
-    { family:'Isolamento', position:'BTN', prior:'limp', min:40, max:45, hands:['66'], actions:['raise'], page:'7 e 8', why:'Vilão deu limp do MP e você está no BTN: puna com o range que você abriria do MP. 66 está nele (gráfico da p. 3). Tamanho com 40 BB+: 3 BB + 1 BB por limp.' },
     { family:'Push/fold', position:'BTN', prior:'fold', min:10, max:10, hands:['A8s'], actions:['shove'], page:'11 e 13', why:'Com 10 BB a estratégia é all-in ou fold. A8s está no range de all-in do BTN.' },
     { family:'Push/fold', position:'CO', prior:'fold', min:10, max:10, hands:['J3o'], actions:['fold'], page:'11 e 12', why:'Com 10 BB a estratégia é all-in ou fold. J3o está fora do range de all-in do CO.' },
     { family:'Push/fold', position:'BTN', opponent:'CO', prior:'raise', min:10, max:10, hands:['JJ'], actions:['shove'], page:'14', why:'Com 20 BB ou menos, se o CO ou o BTN abriu e você está no BTN, SB ou BB, faça resteal (all-in) com todos os pares, broadways naipadas e ases naipados.' },

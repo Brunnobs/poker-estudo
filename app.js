@@ -269,6 +269,7 @@ function renderSpot(spot) {
   $('#prompt').textContent = stage === 3
     ? 'Qual linha você escolhe como agressor pré-flop?'
     : stage === 0 ? 'Todos desistiram até você. Qual é a sua primeira ação?' : spot.versus ? `O ${spot.villain} abriu raise de ${formatBB(spot.versus.openBB)} BB. O que você faz no ${spot.hero}?`
+    : stage === isoStage ? `O ${spot.limpers[0]} entrou de limp. O que você faz no ${spot.hero}?`
     : 'Qual ação você escolhe no pré-flop?';
   const heroIndex = spot.seats.indexOf(spot.hero);
   const clockwise = [...spot.seats.slice(heroIndex),...spot.seats.slice(0,heroIndex)];
@@ -349,7 +350,7 @@ function showVerdict(score, title, detail) {
 }
 
 function addSession(spot, choice, score) {
-  session.unshift({ text:`${spot.versus ? spot.versus.label : spot.hero} · ${formatBB(spot.effective)} BB · ${combination(spot.hole)} → ${choice.label}`, score });
+  session.unshift({ text:`${spot.versus ? spot.versus.label : stage === isoStage ? `${spot.hero} vs limp do ${spot.limpers[0]}` : spot.hero} · ${formatBB(spot.effective)} BB · ${combination(spot.hole)} → ${choice.label}`, score });
   session.length = Math.min(session.length, 30);
   const total = session.reduce((sum, item) => sum + item.score, 0);
   $('#session-summary').textContent = `${Math.round(total / session.length)}% de pontuação média · ${session.length} mão(s)`;
@@ -360,10 +361,10 @@ function addSession(spot, choice, score) {
   }));
 }
 
-// Etapa "Contra raise": corrige pelo gráfico do confronto (versus.js).
-function submitVersus(spot, choice, options, buttons) {
-  const { versus } = spot;
-  const grade = gradeVersus(spot, choice, options);
+const actionNames = { fold:'Fold', call:'Call', raise:'3-bet', shove:'All-in' };
+
+// Etapas corrigidas por um gráfico do PDF: pontua, marca os botões e mostra a tabela.
+function submitChart(spot, choice, options, buttons, grade, { title, detail, source, rangeTitle, labels }) {
   attempts++;
   if (grade.score === 100) {
     hits++;
@@ -375,19 +376,42 @@ function submitVersus(spot, choice, options, buttons) {
     if (grade.accepted.includes(id)) button.classList.add('correct');
     else if (id === choice.id) button.classList.add('incorrect');
   });
-  const names = { fold:'Fold', call:'Call', raise:'3-bet', shove:'All-in' };
-  const frequencies = options.filter(({ id }) => grade.byChoice[id] > 0).map(({ id }) => `${names[id]} ${grade.byChoice[id]}%`).join(', ');
-  const note = grade.byRule ? ' O gráfico divide entre 3-bet e call; pela regra de bolso da p. 5, simplifique para 3-bet.'
-    : grade.accepted.length > 1 ? ' As frequências são próximas, então as duas ações valem.' : '';
-  showVerdict(grade.score,
-    grade.score === 100 ? 'Melhor escolha' : grade.byChoice[choice.id] > 0 ? 'Não é a ação principal' : 'Não é a ação do gráfico',
-    `${grade.hand} no ${versus.label}: ${grade.accepted.map(id => names[id]).join(' ou ')}. No gráfico: ${frequencies}.${note}`);
-  $('#feedback').textContent = `Reg Life, Plano de jogo SNG, p. ${versus.page}: gráfico de exemplo ${versus.label} com ${versus.detail}.`;
-  $('#range-title').textContent = `Ver range de mãos · ${versus.label} · ${versus.detail}`;
-  renderRangeLegend(versusLabels);
-  renderRangeGrid($('#range-view'), () => grade.map, { highlight: grade.hand, labels: versusLabels });
+  showVerdict(grade.score, grade.score === 100 ? 'Melhor escolha' : title, detail);
+  $('#feedback').textContent = source;
+  $('#range-title').textContent = `Ver range de mãos · ${rangeTitle}`;
+  renderRangeLegend(labels);
+  renderRangeGrid($('#range-view'), () => grade.map, { highlight: grade.hand, labels });
   $('#range-panel').hidden = false;
   addSession(spot, choice, grade.score);
+}
+
+// Etapa "Contra raise": gráfico do confronto (versus.js).
+function submitVersus(spot, choice, options, buttons) {
+  const { versus } = spot;
+  const grade = gradeVersus(spot, choice, options);
+  const frequencies = options.filter(({ id }) => grade.byChoice[id] > 0).map(({ id }) => `${actionNames[id]} ${grade.byChoice[id]}%`).join(', ');
+  const note = grade.byRule ? ' O gráfico divide entre 3-bet e call; pela regra de bolso da p. 5, simplifique para 3-bet.'
+    : grade.accepted.length > 1 ? ' As frequências são próximas, então as duas ações valem.' : '';
+  submitChart(spot, choice, options, buttons, grade, {
+    title: grade.byChoice[choice.id] > 0 ? 'Não é a ação principal' : 'Não é a ação do gráfico',
+    detail: `${grade.hand} no ${versus.label}: ${grade.accepted.map(id => actionNames[id]).join(' ou ')}. No gráfico: ${frequencies}.${note}`,
+    source: `Reg Life, Plano de jogo SNG, p. ${versus.page}: gráfico de exemplo ${versus.label} com ${versus.detail}.`,
+    rangeTitle: `${versus.label} · ${versus.detail}`,
+    labels: versusLabels,
+  });
+}
+
+// Etapa "Isolamento": gráfico de open da posição de quem deu limp.
+function submitIso(spot, choice, options, buttons) {
+  const [limper] = spot.limpers;
+  const grade = gradeIso(spot, choice);
+  const raises = grade.accepted[0] === 'raise';
+  submitChart(spot, choice, options, buttons, grade, {
+    title: choice.id === 'call' ? 'Não damos limp atrás' : choice.id === 'shove' ? 'O isolamento é com raise, não all-in' : raises ? 'Essa mão pune o limp' : 'Fora do range do limper',
+    detail: `${grade.hand} ${raises ? 'está' : 'não está'} no range que você abriria do ${limper}: ${raises ? 'raise para 4 BB (3 BB + 1 BB pelo limp)' : 'fold'}.`,
+    source: `Reg Life, Plano de jogo SNG, p. 7 (regra), p. 8 (tamanho) e p. ${chartPages.early[limper]} (gráfico de open do ${limper}${limper === 'LJ' ? ', MP2 no PDF' : ''}).`,
+    rangeTitle: `open do ${limper}, a posição do limp`,
+  });
 }
 
 function submit(spot, choice, options, buttons) {
@@ -427,6 +451,8 @@ function submit(spot, choice, options, buttons) {
     addSession(spot, choice, grade.score);
   } else if (spot.versus) {
     submitVersus(spot, choice, options, buttons);
+  } else if (stage === isoStage) {
+    submitIso(spot, choice, options, buttons);
   } else {
     const { rule,gap } = lookupRule(spot,options);
     const accepted = rule?.actions.includes(choice.id);
@@ -531,6 +557,8 @@ function startRound(focus = false) {
     }
   } else if (stage === versusStage) {
     currentDrill = randomVersusDrill(versusFilter);
+  } else if (stage === isoStage) {
+    currentDrill = randomIsoDrill();
   } else {
     const family = drills[stage];
     currentDrill = family[offsets[stage]++ % family.length];
