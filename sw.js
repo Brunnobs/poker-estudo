@@ -1,9 +1,9 @@
 // Service worker: deixa o simulador abrir sem internet.
 // Com internet, busca sempre a versão mais nova e atualiza a cópia guardada; sem internet, usa a cópia.
-const CACHE = 'poker-estudo-v5';
+const CACHE = 'poker-estudo-v6';
 const FILES = [
   './', 'index.html', 'ranges.html', 'ranges.css',
-  'poker.js', 'ranges.js', 'ranges-editor.js', 'tournament-config.js', 'tournament.js', 'app.js',
+  'poker.js', 'ranges.js', 'ranges-editor.js', 'tournament-config.js', 'tournament.js', 'versus.js', 'app.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

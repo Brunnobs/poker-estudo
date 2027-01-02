@@ -25,6 +25,7 @@ p { line-height:1.5 }
 #progress { margin:0; font-size:.9rem }
 #stages button { padding:.4rem .75rem }
 .chip-row { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; margin-top:.4rem }
+.chip-row[hidden] { display:none }
 .chip-row .filter-label { font-size:.85rem; color:#c3ded1; margin-right:.2rem; min-width:4.5rem }
 .chip-row button { padding:.3rem .65rem; font-size:.85rem; font-weight:700; border-radius:999px; color:#c3cdc6 }
 .chip-row button[aria-pressed="true"] { background:#f6d77c; border-color:#f6d77c; color:#171b16 }
@@ -172,6 +173,7 @@ li { margin:.4rem 0 }
     <div id="format-filter" class="chip-row" role="group" aria-label="Formato do Sit &amp; Go"></div>
     <div id="phase-filter" class="chip-row" role="group" aria-label="Fases treinadas no RFI"></div>
     <div id="position-filter" class="chip-row" role="group" aria-label="Posições treinadas no RFI"></div>
+    <div id="versus-filter" class="chip-row" role="group" aria-label="Confrontos treinados contra raise"></div>
   </div>
   <section class="table" aria-label="Mesa de nove jogadores">
     <div class="felt" id="felt">
@@ -216,6 +218,7 @@ li { margin:.4rem 0 }
 <script src="ranges.js"></script>
 <script src="tournament-config.js"></script>
 <script src="tournament.js"></script>
+<script src="versus.js"></script>
 <script src="app.js"></script>
 <script>
 // App instalável: registra o service worker (funciona offline depois da primeira visita).

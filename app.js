@@ -46,6 +46,19 @@ try {
   // Browser storage is optional.
 }
 
+const versusKey = 'poker-de-estudo-contra-raise-v1';
+const versusIds = versusSpots.map(versus => versus.id);
+let versusFilter = [...versusIds];
+try {
+  const saved = JSON.parse(localStorage.getItem(versusKey));
+  if (Array.isArray(saved)) {
+    const valid = saved.filter(id => versusIds.includes(id));
+    if (valid.length) versusFilter = valid;
+  }
+} catch {
+  // Sem armazenamento: treina todos os confrontos.
+}
+
 function element(tag, text) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -66,7 +79,7 @@ function renderProgress() {
   $('#stages').replaceChildren(...stages.map((name,index) => {
     const button = element('button',name);
     button.setAttribute('aria-pressed',String(index === stage));
-    button.disabled = earned.slice(0,index).some(points => points < threshold);
+    button.disabled = index !== versusStage && earned.slice(0,index).some(points => points < threshold);
     button.addEventListener('click',() => {
       if (stage === index) return;
       stage = index;
@@ -75,7 +88,7 @@ function renderProgress() {
     return button;
   }));
   renderPositionFilter();
-  const status = stage === stages.length-1 ? ''
+  const status = stage >= versusStage-1 ? ''
     : earned[stage] >= threshold ? ' · Próxima etapa liberada' : ` · Próxima etapa aos ${threshold} pontos`;
   $('#progress').textContent = `${earned[stage]} pontos em ${stages[stage]}${status}`;
   $('#score').textContent = `${hits} de ${attempts} decisões avaliadas corretas`;
@@ -91,6 +104,11 @@ $('#filters-toggle').addEventListener('click', () => {
 
 function renderFiltersToggle() {
   const open = $('#filters').classList.contains('open');
+  if (stage === versusStage) {
+    const all = versusIds.every(id => versusFilter.includes(id));
+    $('#filters-toggle').textContent = `${open ? '▾' : '⚙'} Filtros · ${all ? 'Todos os confrontos' : versusSpots.filter(({ id }) => versusFilter.includes(id)).map(({ label }) => label).join(', ')}`;
+    return;
+  }
   const format = formats.find(item => item.id === currentFormat())?.label ?? '';
   const bandIds = stackBands.map(band => band.id);
   const phases = bandIds.every(id => phaseFilter.includes(id)) ? 'Todas as fases'
@@ -100,12 +118,12 @@ function renderFiltersToggle() {
 }
 
 // Uma linha de chips: com todos ligados, um clique isola o item; depois cada clique adiciona ou tira.
-function renderChipFilter(container, { title, items, usable, selected, nameOf, allText, onChange }) {
+function renderChipFilter(container, { title, items, usable, selected, nameOf, allText, onChange, allLabel = 'Todas' }) {
   const active = selected.filter(id => usable.includes(id));
   const allActive = usable.length > 0 && usable.every(id => active.includes(id));
   const label = element('span', title);
   label.className = 'filter-label';
-  const all = element('button','Todas');
+  const all = element('button',allLabel);
   all.setAttribute('aria-pressed', String(allActive));
   all.addEventListener('click', () => onChange([...items]));
   const chips = items.map(id => {
@@ -137,9 +155,20 @@ function saveSetting(key, value) {
 
 // Formato, fases e posições sorteados na etapa RFI. Só ficam ativos os que têm range configurado.
 function renderPositionFilter() {
-  $('#filters').hidden = stage !== 0;
-  if (stage !== 0) return;
+  $('#filters').hidden = stage !== 0 && stage !== versusStage;
+  for (const id of ['#format-filter','#phase-filter','#position-filter']) $(id).hidden = stage !== 0;
+  $('#versus-filter').hidden = stage !== versusStage;
+  if ($('#filters').hidden) return;
   renderFiltersToggle();
+  if (stage === versusStage) {
+    renderChipFilter($('#versus-filter'), {
+      title:'Confrontos:', items:versusIds, usable:versusIds, selected:versusFilter, allLabel:'Todos',
+      nameOf:id => { const { label,detail } = versusSpots.find(versus => versus.id === id); return `${label} (${detail})`; },
+      allText:'Treinando todos os confrontos',
+      onChange:ids => { versusFilter = ids; saveSetting(versusKey, ids); startRound(); },
+    });
+    return;
+  }
   const format = currentFormat();
   const formatLabel = element('span','Formato:');
   formatLabel.className = 'filter-label';
@@ -239,7 +268,8 @@ const seatAreas = {
 function renderSpot(spot) {
   $('#prompt').textContent = stage === 3
     ? 'Qual linha você escolhe como agressor pré-flop?'
-    : stage === 0 ? 'Todos desistiram até você. Qual é a sua primeira ação?' : 'Qual ação você escolhe no pré-flop?';
+    : stage === 0 ? 'Todos desistiram até você. Qual é a sua primeira ação?' : spot.versus ? `O ${spot.villain} abriu raise de ${formatBB(spot.versus.openBB)} BB. O que você faz no ${spot.hero}?`
+    : 'Qual ação você escolhe no pré-flop?';
   const heroIndex = spot.seats.indexOf(spot.hero);
   const clockwise = [...spot.seats.slice(heroIndex),...spot.seats.slice(0,heroIndex)];
   $('#felt').replaceChildren(...clockwise.map((position,index) => {
@@ -319,7 +349,7 @@ function showVerdict(score, title, detail) {
 }
 
 function addSession(spot, choice, score) {
-  session.unshift({ text:`${spot.hero} · ${formatBB(spot.effective)} BB · ${combination(spot.hole)} → ${choice.label}`, score });
+  session.unshift({ text:`${spot.versus ? spot.versus.label : spot.hero} · ${formatBB(spot.effective)} BB · ${combination(spot.hole)} → ${choice.label}`, score });
   session.length = Math.min(session.length, 30);
   const total = session.reduce((sum, item) => sum + item.score, 0);
   $('#session-summary').textContent = `${Math.round(total / session.length)}% de pontuação média · ${session.length} mão(s)`;
@@ -328,6 +358,36 @@ function addSession(spot, choice, score) {
     li.className = item.score >= 100 ? 'ok' : item.score > 0 ? 'mixed' : 'bad';
     return li;
   }));
+}
+
+// Etapa "Contra raise": corrige pelo gráfico do confronto (versus.js).
+function submitVersus(spot, choice, options, buttons) {
+  const { versus } = spot;
+  const grade = gradeVersus(spot, choice, options);
+  attempts++;
+  if (grade.score === 100) {
+    hits++;
+    earned[stage]++;
+  }
+  buttons.forEach((button,index) => {
+    const { id } = options[index];
+    if (grade.byChoice[id] > 0) button.append(element('small', ` ${grade.byChoice[id]}%`));
+    if (grade.accepted.includes(id)) button.classList.add('correct');
+    else if (id === choice.id) button.classList.add('incorrect');
+  });
+  const names = { fold:'Fold', call:'Call', raise:'3-bet', shove:'All-in' };
+  const frequencies = options.filter(({ id }) => grade.byChoice[id] > 0).map(({ id }) => `${names[id]} ${grade.byChoice[id]}%`).join(', ');
+  const note = grade.byRule ? ' O gráfico divide entre 3-bet e call; pela regra de bolso da p. 5, simplifique para 3-bet.'
+    : grade.accepted.length > 1 ? ' As frequências são próximas, então as duas ações valem.' : '';
+  showVerdict(grade.score,
+    grade.score === 100 ? 'Melhor escolha' : grade.byChoice[choice.id] > 0 ? 'Não é a ação principal' : 'Não é a ação do gráfico',
+    `${grade.hand} no ${versus.label}: ${grade.accepted.map(id => names[id]).join(' ou ')}. No gráfico: ${frequencies}.${note}`);
+  $('#feedback').textContent = `Reg Life, Plano de jogo SNG, p. ${versus.page}: gráfico de exemplo ${versus.label} com ${versus.detail}.`;
+  $('#range-title').textContent = `Ver range de mãos · ${versus.label} · ${versus.detail}`;
+  renderRangeLegend(versusLabels);
+  renderRangeGrid($('#range-view'), () => grade.map, { highlight: grade.hand, labels: versusLabels });
+  $('#range-panel').hidden = false;
+  addSession(spot, choice, grade.score);
 }
 
 function submit(spot, choice, options, buttons) {
@@ -361,9 +421,12 @@ function submit(spot, choice, options, buttons) {
     $('#feedback').textContent = isConfigured(defaultRangeFor(spot.band, spot.hero)) && sameRange(grade.map, defaultRangeFor(spot.band, spot.hero))
       ? sourceNote(currentFormat(), spot.band, spot.hero) : 'Range editado por você, diferente do PDF.';
     $('#range-title').textContent = `Ver range de mãos · ${spot.hero} · ${bandLabel(band)}`;
+    renderRangeLegend();
     renderRangeGrid($('#range-view'), () => grade.map, { highlight: grade.hand });
     $('#range-panel').hidden = false;
     addSession(spot, choice, grade.score);
+  } else if (spot.versus) {
+    submitVersus(spot, choice, options, buttons);
   } else {
     const { rule,gap } = lookupRule(spot,options);
     const accepted = rule?.actions.includes(choice.id);
@@ -466,6 +529,8 @@ function startRound(focus = false) {
       $('#choices').replaceChildren();
       return;
     }
+  } else if (stage === versusStage) {
+    currentDrill = randomVersusDrill(versusFilter);
   } else {
     const family = drills[stage];
     currentDrill = family[offsets[stage]++ % family.length];
@@ -476,13 +541,15 @@ function startRound(focus = false) {
 for (const [name,explanation] of [...categories].reverse()) {
   $('#ranking').append(element('li',`${name} — ${explanation}`));
 }
-$('#range-legend').replaceChildren(...[...rangeActions, { label:'Fold', color:foldColor }].map(action => {
-  const item = element('span');
-  const swatch = element('i');
-  swatch.style.background = action.color;
-  item.append(swatch, action.label);
-  return item;
-}));
+function renderRangeLegend(labels = {}) {
+  $('#range-legend').replaceChildren(...[...rangeActions, { label:'Fold', color:foldColor }].map(action => {
+    const item = element('span');
+    const swatch = element('i');
+    swatch.style.background = action.color;
+    item.append(swatch, labels[action.id] ?? action.label);
+    return item;
+  }));
+}
 $('#next').addEventListener('click',() => startRound(true));
 $('#repeat').addEventListener('click',() => playDrill(currentDrill, true));
 startRound();

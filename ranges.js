@@ -344,15 +344,15 @@ function cellBackground(cell) {
   return `linear-gradient(to right, ${stops.join(', ')})`;
 }
 
-function describeCell(hand, cell) {
+function describeCell(hand, cell, labels = {}) {
   const freq = cellFrequencies(cell);
-  const parts = rangeActions.filter(({ id }) => freq[id]).map(({ id, label }) => `${label} ${freq[id]}%`);
+  const parts = rangeActions.filter(({ id }) => freq[id]).map(({ id, label }) => `${labels[id] ?? label} ${freq[id]}%`);
   if (freq.fold) parts.push(`Fold ${freq.fold}%`);
   return `${hand}: ${parts.join(', ')}`;
 }
 
 // Desenha a tabela 13x13. Retorna a função que atualiza as cores.
-function renderRangeGrid(container, getMap, { highlight, interactive = false } = {}) {
+function renderRangeGrid(container, getMap, { highlight, interactive = false, labels } = {}) {
   container.classList.add('range-grid');
   container.replaceChildren();
   const cells = allHands.map(hand => {
@@ -371,8 +371,8 @@ function renderRangeGrid(container, getMap, { highlight, interactive = false } =
     for (const cell of cells) {
       const data = map[cell.dataset.hand];
       cell.style.background = cellBackground(data);
-      cell.setAttribute('aria-label', describeCell(cell.dataset.hand, data));
-      cell.title = describeCell(cell.dataset.hand, data);
+      cell.setAttribute('aria-label', describeCell(cell.dataset.hand, data, labels));
+      cell.title = describeCell(cell.dataset.hand, data, labels);
     }
   };
   update();

@@ -1,4 +1,6 @@
-const stages = ['RFI', 'Isolamento', 'Push/fold', 'C-bet'];
+const stages = ['RFI', 'Isolamento', 'Push/fold', 'C-bet', 'Contra raise'];
+// Etapa sorteada a partir dos gráficos de versus.js, sempre liberada.
+const versusStage = 4;
 const positions = tablePositions;
 const bb = 200;
 const ante = 200;
@@ -25,6 +27,7 @@ const drills = [
     ['HJ','BB',35,30,'8h 8d',{flop:'Qc Td 8s'}],
     ['BTN','BB',40,38,'As 4s',{flop:'Kd 4h 2c'}],
   ],
+  null,
 ];
 
 const rankSymbols = '23456789TJQKA';
@@ -66,7 +69,7 @@ function combination(cards) {
 }
 
 function buildSpot(stage, [hero,villain,heroStack,villainStack,cards,details = {}]) {
-  const { limpers = [], flop, profile, advantage, band, seats = positions, otherStack = 45 } = details;
+  const { limpers = [], flop, profile, advantage, band, versus, seats = positions, otherStack = 45 } = details;
   const prior = flop ? 'raise-call' : details.prior ?? (limpers.length ? 'limp' : 'fold');
   const starting = Object.fromEntries(seats.map(position => [
     position, (position === hero ? heroStack : position === villain ? villainStack : otherStack) * bb,
@@ -74,7 +77,7 @@ function buildSpot(stage, [hero,villain,heroStack,villainStack,cards,details = {
   const paid = Object.fromEntries(seats.map(position => [position, position === 'SB' ? bb/2 : position === 'BB' ? bb : 0]));
   const available = position => starting[position] - (position === 'BB' ? ante : 0);
   const history = [`SB posta ${chipsInBB(bb / 2)}, BB posta ${chipsInBB(bb)} e paga ante de ${chipsInBB(ante)}.`];
-  const raiseTo = Math.round(tournamentConfig.exampleRaiseBB * bb);
+  const raiseTo = Math.round((details.raiseBB ?? tournamentConfig.exampleRaiseBB) * bb);
   const live = [];
   const folded = [];
   for (const position of seats) {
@@ -116,11 +119,12 @@ function buildSpot(stage, [hero,villain,heroStack,villainStack,cards,details = {
     history.push(`Flop distribuído. ${hero} é o agressor pré-flop.`);
     if (inPosition) history.push(`${villain} dá check.`);
   }
-  return { stage,seats,hero,villain,prior,limpers,profile,advantage,inPosition,texture,board,band,
+  return { stage,seats,hero,villain,prior,limpers,profile,advantage,inPosition,texture,board,band,versus,
     hole:highFirst(parseCards(cards)),history,starting,remaining,paid,folded,pot,effective,effectiveByPosition };
 }
 
 function legalChoices(spot) {
+  if (spot.versus) return versusChoices(spot);
   const { stage,hero,prior,pot,paid,remaining,limpers,effective } = spot;
   const stack = remaining[hero];
   const sizes = tournamentConfig.sizes;
